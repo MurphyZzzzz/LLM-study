@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自注意力机制 - 向量计算详解</title>
+<style>
+  :root {
+    --bg: #fafbfc; --bg2: #ffffff; --bg3: #f0f2f5;
+    --text: #1a1a2e; --text2: #555; --text3: #888;
+    --green: #6bc96b; --green-bg: #e8f8e8;
+    --purple: #c084fc; --purple-bg: #f3e8ff;
+    --orange: #fb923c; --orange-bg: #fff3e0;
+    --blue: #7cb9e8; --blue-bg: #e3f2fd;
+    --pink: #f9a8c9; --pink-bg: #fce4ec;
+    --yellow: #fbbf24; --gray: #94a3b8;
+    --accent: #6366f1; --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; }
+
+  .hero { text-align: center; padding: 50px 20px 30px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+  .hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; }
+  .hero p { font-size: 1rem; opacity: 0.9; max-width: 600px; margin: 0 auto; }
+  .hero .formula { margin-top: 16px; font-size: 1.3rem; font-family: 'Times New Roman', serif; letter-spacing: 1px; background: rgba(255,255,255,0.15); display: inline-block; padding: 8px 24px; border-radius: 30px; }
+
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 16px 80px; }
+
+  .step-nav { position: sticky; top: 0; z-index: 100; background: rgba(250,251,252,0.95); backdrop-filter: blur(10px); border-bottom: 1px solid #e2e8f0; padding: 10px 0; margin-bottom: 24px; display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+  .step-btn { width: 36px; height: 36px; border-radius: 50%; border: 2px solid #e2e8f0; background: white; color: var(--text2); font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; justify-content: center; }
+  .step-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .step-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .step-btn.done { background: #22c55e; color: white; border-color: #22c55e; }
+
+  .section { margin-bottom: 40px; scroll-margin-top: 70px; animation: fadeUp 0.5s; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card { background: var(--bg2); border-radius: var(--radius); box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 28px 32px; margin-bottom: 20px; border: 1px solid #e8ecf0; }
+  .card h2 { font-size: 1.3rem; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+  .card h2 .num { background: var(--accent); color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+  .card h3 { font-size: 1rem; color: var(--accent); margin: 20px 0 8px; }
+  .card p { color: var(--text2); font-size: 0.92rem; margin: 8px 0; }
+
+  .diagram { display: flex; justify-content: center; margin: 20px 0; overflow-x: auto; }
+  .diagram svg { max-width: 100%; height: auto; }
+
+  .formula-box { background: var(--bg3); border-radius: 12px; padding: 16px 20px; margin: 16px 0; text-align: center; font-family: 'Times New Roman', 'STSong', serif; font-size: 1.2rem; letter-spacing: 0.5px; border-left: 4px solid var(--accent); }
+  .formula-box .label { font-family: -apple-system, 'PingFang SC', sans-serif; font-size: 0.8rem; color: var(--text3); margin-bottom: 4px; display: block; text-align: left; }
+
+  .color-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; }
+  .tag-green { background: var(--green-bg); color: #2d8a2d; }
+  .tag-purple { background: var(--purple-bg); color: #7c3aed; }
+  .tag-orange { background: var(--orange-bg); color: #c2410c; }
+  .tag-blue { background: var(--blue-bg); color: #1565c0; }
+  .tag-pink { background: var(--pink-bg); color: #c2185b; }
+
+  .explain-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+  @media (max-width: 640px) { .explain-grid { grid-template-columns: 1fr; } }
+  .explain-item { background: var(--bg3); border-radius: 10px; padding: 14px 16px; }
+  .explain-item h4 { font-size: 0.88rem; margin-bottom: 4px; }
+  .explain-item p { font-size: 0.82rem; color: var(--text2); margin: 0; }
+
+  .callout { background: linear-gradient(135deg, #ede9fe, #e0e7ff); border-radius: 12px; padding: 14px 18px; margin: 16px 0; font-size: 0.88rem; border-left: 4px solid var(--accent); }
+  .callout strong { color: var(--accent); }
+
+  .calc-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.88rem; }
+  .calc-table th { background: var(--bg3); padding: 8px 12px; text-align: center; font-weight: 600; border-bottom: 2px solid #e2e8f0; }
+  .calc-table td { padding: 8px 12px; text-align: center; border-bottom: 1px solid #f0f2f5; }
+  .calc-table .hl { font-weight: 700; color: var(--accent); }
+
+  .vec { display: inline-flex; gap: 2px; vertical-align: middle; margin: 0 4px; }
+  .vec .cell { width: 28px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: rgba(0,0,0,0.6); }
+  .vec-green .cell { background: var(--green); color: white; }
+  .vec-purple .cell { background: var(--purple); color: white; }
+  .vec-orange .cell { background: var(--orange); color: white; }
+  .vec-blue .cell { background: var(--blue); color: white; }
+  .vec-pink .cell { background: var(--pink); color: white; }
+
+  .matrix-vis { display: inline-flex; flex-direction: column; gap: 2px; vertical-align: middle; margin: 0 6px; border: 2px solid; border-radius: 6px; padding: 3px; }
+  .matrix-vis .row { display: flex; gap: 2px; }
+  .matrix-vis .c { width: 22px; height: 18px; border-radius: 3px; opacity: 0.4; }
+
+  .arrow-label { font-size: 0.75rem; color: var(--text3); text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>自注意力机制 (Self-Attention)</h1>
+  <p>以 "Thinking Machines" 为例，用具体数字一步步演示向量如何计算自注意力</p>
+  <div class="formula">Attention(Q, K, V) = softmax(Q K<sup>T</sup> / √d<sub>k</sub>) V</div>
+</div>
+
+<div class="container">
+  <div class="step-nav" id="stepNav">
+    <button class="step-btn active" onclick="goStep(1)">1</button>
+    <button class="step-btn" onclick="goStep(2)">2</button>
+    <button class="step-btn" onclick="goStep(3)">3</button>
+    <button class="step-btn" onclick="goStep(4)">4</button>
+    <button class="step-btn" onclick="goStep(5)">5</button>
+    <button class="step-btn" onclick="goStep(6)">6</button>
+    <button class="step-btn" onclick="goStep(7)">7</button>
+    <button class="step-btn" onclick="goStep(8)">8</button>
+  </div>
+
+  <!-- ==================== STEP 1 ==================== -->
+  <div class="section" id="step1">
+    <div class="card">
+      <h2><span class="num">1</span>输入：词嵌入向量</h2>
+      <p>输入句子 "<span class="color-tag tag-green">Thinking</span> <span class="color-tag tag-green">Machines</span>"，每个词被转换为一个嵌入向量。</p>
+
+      <div class="diagram">
+        <svg width="680" height="120" viewBox="0 0 680 120">
+          <text x="20" y="30" font-size="13" fill="#888" font-weight="600">Input</text>
+          <text x="20" y="80" font-size="13" fill="#888" font-weight="600">Embedding</text>
+          <!-- Thinking -->
+          <text x="200" y="30" font-size="15" fill="#6bc96b" font-weight="700">Thinking</text>
+          <text x="195" y="75" font-size="13" fill="#f97316" font-weight="700">x₁</text>
+          <rect x="215" y="62" width="120" height="28" rx="6" fill="#6bc96b" opacity="0.25" stroke="#6bc96b" stroke-width="1.5"/>
+          <rect x="218" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="247" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="276" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="305" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <text x="226" y="81" font-size="10" fill="white" font-weight="600">1</text>
+          <text x="255" y="81" font-size="10" fill="white" font-weight="600">0</text>
+          <text x="284" y="81" font-size="10" fill="white" font-weight="600">2</text>
+          <text x="313" y="81" font-size="10" fill="white" font-weight="600">1</text>
+          <!-- Machines -->
+          <text x="470" y="30" font-size="15" fill="#6bc96b" font-weight="700">Machines</text>
+          <text x="455" y="75" font-size="13" fill="#f97316" font-weight="700">x₂</text>
+          <rect x="475" y="62" width="120" height="28" rx="6" fill="#6bc96b" opacity="0.25" stroke="#6bc96b" stroke-width="1.5"/>
+          <rect x="478" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="507" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="536" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <rect x="565" y="65" width="26" height="22" rx="3" fill="#6bc96b" opacity="0.6"/>
+          <text x="486" y="81" font-size="10" fill="white" font-weight="600">1</text>
+          <text x="515" y="81" font-size="10" fill="white" font-weight="600">3</text>
+          <text x="544" y="81" font-size="10" fill="white" font-weight="600">0</text>
+          <text x="573" y="81" font-size="10" fill="white" font-weight="600">1</text>
+        </svg>
+      </div>
+
+      <p>这里假设每个词的嵌入维度 <strong>d<sub>model</sub> = 4</strong>（实际模型中通常是 512 或更大）：</p>
+      <ul style="font-size:0.9rem; color:var(--text2); padding-left:20px;">
+        <li><strong>x₁</strong> ("Thinking") = [1, 0, 2, 1]</li>
+        <li><strong>x₂</strong> ("Machines") = [1, 3, 0, 1]</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 2 ==================== -->
+  <div class="section" id="step2">
+    <div class="card">
+      <h2><span class="num">2</span>生成 Q、K、V 向量</h2>
+      <p>每个嵌入向量分别乘以三个<strong>可学习的权重矩阵</strong>，得到 Query、Key、Value 三个向量：</p>
+
+      <div class="formula-box">
+        <span class="label">核心公式</span>
+        <span class="color-tag tag-purple">Q</span> = X × W<sup>Q</sup> &nbsp;&nbsp;
+        <span class="color-tag tag-orange">K</span> = X × W<sup>K</sup> &nbsp;&nbsp;
+        <span class="color-tag tag-blue">V</span> = X × W<sup>V</sup>
+      </div>
+
+      <div class="diagram">
+        <svg width="700" height="340" viewBox="0 0 700 340">
+          <!-- X × W^Q = Q -->
+          <text x="60" y="25" font-size="15" fill="#6bc96b" font-weight="700">X</text>
+          <rect x="20" y="35" width="100" height="50" rx="6" fill="#6bc96b" opacity="0.2" stroke="#6bc96b" stroke-width="1.5"/>
+          <rect x="24" y="39" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="39" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="39" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="39" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+          <rect x="24" y="61" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="61" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="61" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="61" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+
+          <text x="140" y="65" font-size="18" fill="#555" font-weight="700">×</text>
+
+          <text x="200" y="20" font-size="13" fill="#c084fc" font-weight="700">W<tspan font-size="9" baseline-shift="super">Q</tspan></text>
+          <rect x="170" y="30" width="80" height="70" rx="6" fill="#c084fc" opacity="0.15" stroke="#c084fc" stroke-width="1.5"/>
+          <rect x="174" y="34" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="193" y="34" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="212" y="34" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/>
+          <rect x="174" y="54" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="193" y="54" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="212" y="54" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/>
+          <rect x="174" y="74" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="193" y="74" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/><rect x="212" y="74" width="17" height="17" rx="2" fill="#c084fc" opacity="0.35"/>
+
+          <text x="268" y="65" font-size="16" fill="#555" font-weight="700">=</text>
+
+          <text x="320" y="25" font-size="15" fill="#c084fc" font-weight="700">Q</text>
+          <rect x="295" y="35" width="70" height="50" rx="6" fill="#c084fc" opacity="0.2" stroke="#c084fc" stroke-width="1.5"/>
+          <rect x="299" y="39" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/><rect x="321" y="39" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/><rect x="343" y="39" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/>
+          <rect x="299" y="61" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/><rect x="321" y="61" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/><rect x="343" y="61" width="19" height="18" rx="3" fill="#c084fc" opacity="0.5"/>
+
+          <!-- X × W^K = K -->
+          <text x="60" y="135" font-size="15" fill="#6bc96b" font-weight="700">X</text>
+          <rect x="20" y="145" width="100" height="50" rx="6" fill="#6bc96b" opacity="0.2" stroke="#6bc96b" stroke-width="1.5"/>
+          <rect x="24" y="149" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="149" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="149" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="149" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+          <rect x="24" y="171" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="171" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="171" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="171" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+
+          <text x="140" y="175" font-size="18" fill="#555" font-weight="700">×</text>
+
+          <text x="200" y="130" font-size="13" fill="#fb923c" font-weight="700">W<tspan font-size="9" baseline-shift="super">K</tspan></text>
+          <rect x="170" y="140" width="80" height="70" rx="6" fill="#fb923c" opacity="0.15" stroke="#fb923c" stroke-width="1.5"/>
+          <rect x="174" y="144" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="193" y="144" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="212" y="144" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/>
+          <rect x="174" y="164" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="193" y="164" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="212" y="164" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/>
+          <rect x="174" y="184" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="193" y="184" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/><rect x="212" y="184" width="17" height="17" rx="2" fill="#fb923c" opacity="0.35"/>
+
+          <text x="268" y="175" font-size="16" fill="#555" font-weight="700">=</text>
+
+          <text x="320" y="135" font-size="15" fill="#fb923c" font-weight="700">K</text>
+          <rect x="295" y="145" width="70" height="50" rx="6" fill="#fb923c" opacity="0.2" stroke="#fb923c" stroke-width="1.5"/>
+          <rect x="299" y="149" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/><rect x="321" y="149" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/><rect x="343" y="149" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/>
+          <rect x="299" y="171" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/><rect x="321" y="171" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/><rect x="343" y="171" width="19" height="18" rx="3" fill="#fb923c" opacity="0.5"/>
+
+          <!-- X × W^V = V -->
+          <text x="60" y="245" font-size="15" fill="#6bc96b" font-weight="700">X</text>
+          <rect x="20" y="255" width="100" height="50" rx="6" fill="#6bc96b" opacity="0.2" stroke="#6bc96b" stroke-width="1.5"/>
+          <rect x="24" y="259" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="259" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="259" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="259" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+          <rect x="24" y="281" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="48" y="281" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="72" y="281" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/><rect x="96" y="281" width="21" height="18" rx="3" fill="#6bc96b" opacity="0.5"/>
+
+          <text x="140" y="285" font-size="18" fill="#555" font-weight="700">×</text>
+
+          <text x="200" y="240" font-size="13" fill="#7cb9e8" font-weight="700">W<tspan font-size="9" baseline-shift="super">V</tspan></text>
+          <rect x="170" y="250" width="80" height="70" rx="6" fill="#7cb9e8" opacity="0.15" stroke="#7cb9e8" stroke-width="1.5"/>
+          <rect x="174" y="254" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="193" y="254" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="212" y="254" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/>
+          <rect x="174" y="274" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="193" y="274" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="212" y="274" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/>
+          <rect x="174" y="294" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="193" y="294" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/><rect x="212" y="294" width="17" height="17" rx="2" fill="#7cb9e8" opacity="0.35"/>
+
+          <text x="268" y="285" font-size="16" fill="#555" font-weight="700">=</text>
+
+          <text x="320" y="245" font-size="15" fill="#7cb9e8" font-weight="700">V</text>
+          <rect x="295" y="255" width="70" height="50" rx="6" fill="#7cb9e8" opacity="0.2" stroke="#7cb9e8" stroke-width="1.5"/>
+          <rect x="299" y="259" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/><rect x="321" y="259" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/><rect x="343" y="259" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/>
+          <rect x="299" y="281" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/><rect x="321" y="281" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/><rect x="343" y="281" width="19" height="18" rx="3" fill="#7cb9e8" opacity="0.5"/>
+
+          <!-- Annotations -->
+          <text x="410" y="60" font-size="11" fill="#888">(2×4) × (4×3) = (2×3)</text>
+          <text x="410" y="170" font-size="11" fill="#888">(2×4) × (4×3) = (2×3)</text>
+          <text x="410" y="280" font-size="11" fill="#888">(2×4) × (4×3) = (2×3)</text>
+        </svg>
+      </div>
+
+      <div class="explain-grid">
+        <div class="explain-item">
+          <h4><span class="color-tag tag-purple">Query（查询）</span></h4>
+          <p>"我要找什么信息？" — 当前词想要关注的内容的表示。</p>
+        </div>
+        <div class="explain-item">
+          <h4><span class="color-tag tag-orange">Key（键）</span></h4>
+          <p>"我有什么信息？" — 每个词用来被别人查询的标签。</p>
+        </div>
+        <div class="explain-item">
+          <h4><span class="color-tag tag-blue">Value（值）</span></h4>
+          <p>"我实际提供什么信息？" — 每个词携带的实际内容。</p>
+        </div>
+        <div class="explain-item">
+          <h4>直觉类比</h4>
+          <p>就像搜索引擎：Q 是搜索词，K 是网页标题，V 是网页内容。Q 和 K 匹配后，取出对应的 V。</p>
+        </div>
+      </div>
+
+      <p>假设 d<sub>k</sub> = 3（Q/K/V 的维度），得到的结果：</p>
+      <table class="calc-table">
+        <tr><th>词</th><th><span class="color-tag tag-purple">q</span></th><th><span class="color-tag tag-orange">k</span></th><th><span class="color-tag tag-blue">v</span></th></tr>
+        <tr><td>Thinking</td><td>q₁ = [1, 0, 2]</td><td>k₁ = [1, 1, 2]</td><td>v₁ = [1, 2, 3]</td></tr>
+        <tr><td>Machines</td><td>q₂ = [2, 1, 1]</td><td>k₂ = [0, 1, 3]</td><td>v₂ = [3, 2, 1]</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 3 ==================== -->
+  <div class="section" id="step3">
+    <div class="card">
+      <h2><span class="num">3</span>计算注意力分数（Score）</h2>
+      <p>用 "Thinking" 的 <span class="color-tag tag-purple">q₁</span> 分别与每个词的 <span class="color-tag tag-orange">Key</span> 做<strong>点积</strong>，衡量 "Thinking" 对每个词的关注程度：</p>
+
+      <div class="formula-box">
+        <span class="label">点积公式</span>
+        Score = q · k = q₁k₁ + q₂k₂ + q₃k₃
+      </div>
+
+      <div class="diagram">
+        <svg width="680" height="200" viewBox="0 0 680 200">
+          <!-- Thinking column -->
+          <text x="180" y="25" font-size="16" fill="#6bc96b" font-weight="700">Thinking</text>
+          <!-- Machines column -->
+          <text x="460" y="25" font-size="16" fill="#6bc96b" font-weight="700">Machines</text>
+
+          <!-- q1 -->
+          <text x="140" y="60" font-size="13" fill="#c084fc" font-weight="700">q₁</text>
+          <rect x="163" y="46" width="80" height="22" rx="5" fill="#c084fc" opacity="0.3" stroke="#c084fc"/>
+          <text x="185" y="62" font-size="11" fill="#7c3aed" font-weight="600">[1, 0, 2]</text>
+
+          <text x="420" y="60" font-size="13" fill="#c084fc" font-weight="700">q₂</text>
+          <rect x="443" y="46" width="80" height="22" rx="5" fill="#c084fc" opacity="0.3" stroke="#c084fc"/>
+          <text x="465" y="62" font-size="11" fill="#7c3aed" font-weight="600">[2, 1, 1]</text>
+
+          <!-- k -->
+          <text x="140" y="95" font-size="13" fill="#fb923c" font-weight="700">k₁</text>
+          <rect x="163" y="81" width="80" height="22" rx="5" fill="#fb923c" opacity="0.3" stroke="#fb923c"/>
+          <text x="185" y="97" font-size="11" fill="#c2410c" font-weight="600">[1, 1, 2]</text>
+
+          <text x="420" y="95" font-size="13" fill="#fb923c" font-weight="700">k₂</text>
+          <rect x="443" y="81" width="80" height="22" rx="5" fill="#fb923c" opacity="0.3" stroke="#fb923c"/>
+          <text x="465" y="97" font-size="11" fill="#c2410c" font-weight="600">[0, 1, 3]</text>
+
+          <!-- Score calculation for q1 -->
+          <line x1="100" y1="120" x2="580" y2="120" stroke="#e2e8f0" stroke-width="1"/>
+          <text x="50" y="118" font-size="12" fill="#888" font-weight="600">Score</text>
+          <text x="50" y="136" font-size="10" fill="#888">(以 q₁ 为例)</text>
+
+          <!-- q1 · k1 -->
+          <text x="150" y="155" font-size="12" fill="#c084fc" font-weight="600">q₁</text>
+          <text x="168" y="155" font-size="12" fill="#555"> · </text>
+          <text x="180" y="155" font-size="12" fill="#fb923c" font-weight="600">k₁</text>
+
+          <text x="140" y="178" font-size="11" fill="#555">= 1×1 + 0×1 + 2×2</text>
+          <text x="185" y="198" font-size="16" fill="#6366f1" font-weight="800">= 5</text>
+
+          <!-- q1 · k2 -->
+          <text x="430" y="155" font-size="12" fill="#c084fc" font-weight="600">q₁</text>
+          <text x="448" y="155" font-size="12" fill="#555"> · </text>
+          <text x="460" y="155" font-size="12" fill="#fb923c" font-weight="600">k₂</text>
+
+          <text x="420" y="178" font-size="11" fill="#555">= 1×0 + 0×1 + 2×3</text>
+          <text x="465" y="198" font-size="16" fill="#6366f1" font-weight="800">= 6</text>
+        </svg>
+      </div>
+
+      <div class="callout">
+        <strong>点积的直觉：</strong>两个向量越相似（方向越接近），点积越大。所以分数越高，说明 q₁ 和 k 越"匹配"，即 "Thinking" 越关注那个词。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 4 ==================== -->
+  <div class="section" id="step4">
+    <div class="card">
+      <h2><span class="num">4</span>缩放：除以 √d<sub>k</sub></h2>
+      <p>原始分数可能很大，导致 softmax 后梯度消失。所以除以 <strong>√d<sub>k</sub></strong> 进行缩放：</p>
+
+      <div class="formula-box">
+        <span class="label">缩放公式</span>
+        Scaled Score = Score / √d<sub>k</sub>
+      </div>
+
+      <p>在我们的例子中，d<sub>k</sub> = 3（Q/K 的维度），所以 √d<sub>k</sub> = √3 ≈ 1.73</p>
+
+      <table class="calc-table">
+        <tr><th></th><th>Thinking</th><th>Machines</th></tr>
+        <tr><td><strong>原始分数</strong></td><td>q₁ · k₁ = 5</td><td>q₁ · k₂ = 6</td></tr>
+        <tr><td><strong>÷ √3</strong></td><td class="hl">2.89</td><td class="hl">3.46</td></tr>
+      </table>
+
+      <div class="callout">
+        <strong>为什么要缩放？</strong> 假设 d<sub>k</sub> = 64，点积的值可能达到几百。这么大的数过 softmax 后，最大值的概率接近 1，其他接近 0，梯度几乎为零。除以 √d<sub>k</sub> 让数值回到合理范围。<br><br>
+        <strong>在图片中的例子：</strong> d<sub>k</sub> = 64，score=112 和 96，除以 √64 = 8，得到 14 和 12。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 5 ==================== -->
+  <div class="section" id="step5">
+    <div class="card">
+      <h2><span class="num">5</span>Softmax：转为注意力权重</h2>
+      <p>对缩放后的分数做 <strong>Softmax</strong>，使其变成概率分布（所有值相加为 1）：</p>
+
+      <div class="formula-box">
+        <span class="label">Softmax 公式</span>
+        softmax(x<sub>i</sub>) = e<sup>x<sub>i</sub></sup> / Σ e<sup>x<sub>j</sub></sup>
+      </div>
+
+      <div class="diagram">
+        <svg width="680" height="180" viewBox="0 0 680 180">
+          <text x="120" y="30" font-size="14" fill="#555" font-weight="600">缩放分数</text>
+          <text x="170" y="65" font-size="22" fill="#6366f1" font-weight="700">2.89</text>
+          <text x="420" y="65" font-size="22" fill="#6366f1" font-weight="700">3.46</text>
+
+          <!-- Arrow -->
+          <text x="310" y="95" font-size="12" fill="#888">softmax</text>
+          <path d="M 300 100 L 340 100" stroke="#888" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <defs><marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#888"/></marker></defs>
+
+          <text x="120" y="130" font-size="14" fill="#555" font-weight="600">注意力权重</text>
+
+          <!-- Weight bars -->
+          <rect x="170" y="140" width="120" height="24" rx="12" fill="#fbbf24" opacity="0.2"/>
+          <rect x="170" y="140" width="67" height="24" rx="12" fill="#fbbf24" opacity="0.7"/>
+          <text x="195" y="157" font-size="14" fill="#92400e" font-weight="700">0.36</text>
+
+          <rect x="420" y="140" width="120" height="24" rx="12" fill="#fbbf24" opacity="0.2"/>
+          <rect x="420" y="140" width="77" height="24" rx="12" fill="#fbbf24" opacity="0.7"/>
+          <text x="445" y="157" font-size="14" fill="#92400e" font-weight="700">0.64</text>
+
+          <text x="170" y="177" font-size="11" fill="#888">← 对 Thinking 的关注</text>
+          <text x="420" y="177" font-size="11" fill="#888">← 对 Machines 的关注</text>
+        </svg>
+      </div>
+
+      <p>计算过程：</p>
+      <ul style="font-size:0.88rem; color:var(--text2); padding-left:20px; line-height: 2;">
+        <li>e<sup>2.89</sup> = 18.0, &nbsp; e<sup>3.46</sup> = 31.8</li>
+        <li>总和 = 18.0 + 31.8 = 49.8</li>
+        <li>softmax(2.89) = 18.0 / 49.8 = <strong style="color:#d97706;">0.36</strong></li>
+        <li>softmax(3.46) = 31.8 / 49.8 = <strong style="color:#d97706;">0.64</strong></li>
+      </ul>
+
+      <div class="callout">
+        <strong>含义：</strong>当 "Thinking" 计算自注意力时，它把 <strong>36%</strong> 的注意力放在自己身上，<strong>64%</strong> 的注意力放在 "Machines" 上。这说明在这个例子中，"Thinking" 更关注 "Machines"。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 6 ==================== -->
+  <div class="section" id="step6">
+    <div class="card">
+      <h2><span class="num">6</span>加权求和：生成输出向量</h2>
+      <p>用注意力权重对 <span class="color-tag tag-blue">Value</span> 向量进行加权求和，得到最终输出：</p>
+
+      <div class="formula-box">
+        <span class="label">输出公式</span>
+        z₁ = 0.36 × v₁ + 0.64 × v₂
+      </div>
+
+      <div class="diagram">
+        <svg width="680" height="260" viewBox="0 0 680 260">
+          <!-- Softmax weights -->
+          <text x="50" y="30" font-size="12" fill="#888" font-weight="600">注意力权重</text>
+          <text x="200" y="30" font-size="16" fill="#d97706" font-weight="700">0.36</text>
+          <text x="450" y="30" font-size="16" fill="#d97706" font-weight="700">0.64</text>
+
+          <!-- × -->
+          <text x="200" y="60" font-size="16" fill="#555">×</text>
+          <text x="450" y="60" font-size="16" fill="#555">×</text>
+
+          <!-- v1 and v2 -->
+          <text x="170" y="85" font-size="13" fill="#7cb9e8" font-weight="700">v₁ = [1, 2, 3]</text>
+          <rect x="170" y="90" width="90" height="22" rx="5" fill="#7cb9e8" opacity="0.3" stroke="#7cb9e8"/>
+          <text x="181" y="106" font-size="10" fill="#1565c0" font-weight="600">[1, 2, 3]</text>
+
+          <text x="420" y="85" font-size="13" fill="#7cb9e8" font-weight="700">v₂ = [3, 2, 1]</text>
+          <rect x="420" y="90" width="90" height="22" rx="5" fill="#7cb9e8" opacity="0.15" stroke="#7cb9e8"/>
+          <text x="431" y="106" font-size="10" fill="#1565c0" font-weight="600">[3, 2, 1]</text>
+
+          <!-- = -->
+          <text x="170" y="145" font-size="12" fill="#555">= [0.36, 0.72, 1.08]</text>
+          <text x="420" y="145" font-size="12" fill="#555">= [1.92, 1.28, 0.64]</text>
+
+          <!-- Sum line -->
+          <line x1="120" y1="165" x2="560" y2="165" stroke="#e2e8f0" stroke-width="1.5"/>
+          <text x="330" y="162" font-size="12" fill="#888" font-weight="600">相加</text>
+
+          <!-- Result -->
+          <text x="50" y="200" font-size="13" fill="#888" font-weight="600">输出</text>
+          <text x="200" y="195" font-size="13" fill="#f9a8c9" font-weight="700">z₁</text>
+          <rect x="225" y="182" width="120" height="28" rx="6" fill="#f9a8c9" opacity="0.3" stroke="#f9a8c9" stroke-width="1.5"/>
+          <text x="244" y="201" font-size="13" fill="#c2185b" font-weight="700">[2.28, 2.00, 1.72]</text>
+
+          <text x="200" y="235" font-size="11" fill="#888">= [0.36+1.92, 0.72+1.28, 1.08+0.64]</text>
+        </svg>
+      </div>
+
+      <div class="callout">
+        <strong>含义：</strong> 输出 <span class="color-tag tag-pink">z₁</span> 是所有 Value 的加权混合。权重高的词（Machines，0.64）贡献更多信息，权重低的词（Thinking，0.36）贡献较少。<br><br>
+        这样 z₁ 就融合了整个句子的上下文信息，而不仅仅是 "Thinking" 自身的信息。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 7 ==================== -->
+  <div class="section" id="step7">
+    <div class="card">
+      <h2><span class="num">7</span>矩阵形式：一步完成所有计算</h2>
+      <p>上面逐向量的计算可以用矩阵乘法<strong>一次性完成</strong>：</p>
+
+      <div class="formula-box">
+        <span class="label">完整公式</span>
+        <span style="font-size:1.4rem;">Z = softmax( Q × K<sup>T</sup> / √d<sub>k</sub> ) × V</span>
+      </div>
+
+      <div class="diagram">
+        <svg width="700" height="180" viewBox="0 0 700 180">
+          <text x="30" y="25" font-size="18" fill="#555" font-weight="600">softmax(</text>
+
+          <!-- Q -->
+          <text x="155" y="16" font-size="14" fill="#c084fc" font-weight="700">Q</text>
+          <rect x="138" y="24" width="50" height="44" rx="5" fill="#c084fc" opacity="0.25" stroke="#c084fc" stroke-width="1.5"/>
+          <rect x="142" y="28" width="19" height="16" rx="2" fill="#c084fc" opacity="0.5"/>
+          <rect x="164" y="28" width="19" height="16" rx="2" fill="#c084fc" opacity="0.5"/>
+          <rect x="142" y="48" width="19" height="16" rx="2" fill="#c084fc" opacity="0.5"/>
+          <rect x="164" y="48" width="19" height="16" rx="2" fill="#c084fc" opacity="0.5"/>
+
+          <text x="198" y="52" font-size="16" fill="#555" font-weight="700">×</text>
+
+          <!-- K^T -->
+          <text x="230" y="16" font-size="14" fill="#fb923c" font-weight="700">K<tspan font-size="9" baseline-shift="super">T</tspan></text>
+          <rect x="222" y="24" width="44" height="50" rx="5" fill="#fb923c" opacity="0.25" stroke="#fb923c" stroke-width="1.5"/>
+          <rect x="226" y="28" width="16" height="19" rx="2" fill="#fb923c" opacity="0.5"/>
+          <rect x="245" y="28" width="16" height="19" rx="2" fill="#fb923c" opacity="0.5"/>
+          <rect x="226" y="50" width="16" height="19" rx="2" fill="#fb923c" opacity="0.5"/>
+          <rect x="245" y="50" width="16" height="19" rx="2" fill="#fb923c" opacity="0.5"/>
+
+          <!-- divider line -->
+          <line x1="130" y1="80" x2="275" y2="80" stroke="#555" stroke-width="2"/>
+          <text x="180" y="100" font-size="14" fill="#555">√d<tspan font-size="10" baseline-shift="sub">k</tspan></text>
+
+          <text x="285" y="55" font-size="18" fill="#555">)</text>
+          <text x="305" y="55" font-size="16" fill="#555" font-weight="700">×</text>
+
+          <!-- V -->
+          <text x="345" y="16" font-size="14" fill="#7cb9e8" font-weight="700">V</text>
+          <rect x="330" y="24" width="50" height="44" rx="5" fill="#7cb9e8" opacity="0.25" stroke="#7cb9e8" stroke-width="1.5"/>
+          <rect x="334" y="28" width="19" height="16" rx="2" fill="#7cb9e8" opacity="0.5"/>
+          <rect x="356" y="28" width="19" height="16" rx="2" fill="#7cb9e8" opacity="0.5"/>
+          <rect x="334" y="48" width="19" height="16" rx="2" fill="#7cb9e8" opacity="0.5"/>
+          <rect x="356" y="48" width="19" height="16" rx="2" fill="#7cb9e8" opacity="0.5"/>
+
+          <!-- = -->
+          <text x="395" y="52" font-size="16" fill="#555" font-weight="700">=</text>
+
+          <!-- Z -->
+          <text x="435" y="16" font-size="14" fill="#f9a8c9" font-weight="700">Z</text>
+          <rect x="420" y="24" width="50" height="44" rx="5" fill="#f9a8c9" opacity="0.25" stroke="#f9a8c9" stroke-width="1.5"/>
+          <rect x="424" y="28" width="19" height="16" rx="2" fill="#f9a8c9" opacity="0.5"/>
+          <rect x="446" y="28" width="19" height="16" rx="2" fill="#f9a8c9" opacity="0.5"/>
+          <rect x="424" y="48" width="19" height="16" rx="2" fill="#f9a8c9" opacity="0.5"/>
+          <rect x="446" y="48" width="19" height="16" rx="2" fill="#f9a8c9" opacity="0.5"/>
+
+          <!-- Dimensions -->
+          <text x="135" y="140" font-size="10" fill="#888">(2×3)</text>
+          <text x="225" y="140" font-size="10" fill="#888">(3×2)</text>
+          <text x="330" y="140" font-size="10" fill="#888">(2×3)</text>
+          <text x="420" y="140" font-size="10" fill="#888">(2×3)</text>
+
+          <text x="140" y="160" font-size="10" fill="#888">↓</text>
+          <text x="155" y="170" font-size="10" fill="#888">(2×2) 注意力矩阵</text>
+          <text x="420" y="160" font-size="10" fill="#888">↓</text>
+          <text x="420" y="170" font-size="10" fill="#888">输出矩阵</text>
+        </svg>
+      </div>
+
+      <p>矩阵计算的好处是可以利用 GPU 的并行能力，<strong>同时计算所有词的注意力</strong>，而不需要逐个循环。</p>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 8 ==================== -->
+  <div class="section" id="step8">
+    <div class="card">
+      <h2><span class="num">8</span>完整流程总结</h2>
+
+      <div class="diagram">
+        <svg width="700" height="420" viewBox="0 0 700 420">
+          <!-- Step boxes -->
+          <rect x="40" y="10" width="240" height="44" rx="10" fill="#e8f8e8" stroke="#6bc96b" stroke-width="1.5"/>
+          <text x="68" y="37" font-size="13" fill="#2d8a2d" font-weight="600">① 输入嵌入 X = [x₁, x₂]</text>
+
+          <line x1="160" y1="54" x2="160" y2="74" stroke="#ccc" stroke-width="1.5" marker-end="url(#arr)"/>
+          <defs><marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#ccc"/></marker></defs>
+
+          <rect x="20" y="74" width="130" height="38" rx="8" fill="#f3e8ff" stroke="#c084fc" stroke-width="1.5"/>
+          <text x="38" y="98" font-size="12" fill="#7c3aed" font-weight="600">Q = X × W<tspan font-size="8" baseline-shift="super">Q</tspan></text>
+
+          <rect x="160" y="74" width="130" height="38" rx="8" fill="#fff3e0" stroke="#fb923c" stroke-width="1.5"/>
+          <text x="180" y="98" font-size="12" fill="#c2410c" font-weight="600">K = X × W<tspan font-size="8" baseline-shift="super">K</tspan></text>
+
+          <rect x="300" y="74" width="130" height="38" rx="8" fill="#e3f2fd" stroke="#7cb9e8" stroke-width="1.5"/>
+          <text x="320" y="98" font-size="12" fill="#1565c0" font-weight="600">V = X × W<tspan font-size="8" baseline-shift="super">V</tspan></text>
+
+          <line x1="85" y1="112" x2="160" y2="144" stroke="#ccc" stroke-width="1.5"/>
+          <line x1="225" y1="112" x2="200" y2="144" stroke="#ccc" stroke-width="1.5"/>
+
+          <rect x="110" y="144" width="160" height="38" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="118" y="168" font-size="12" fill="#92400e" font-weight="600">③ Score = Q × K<tspan font-size="8" baseline-shift="super">T</tspan></text>
+
+          <line x1="190" y1="182" x2="190" y2="210" stroke="#ccc" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <rect x="110" y="210" width="160" height="38" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="120" y="234" font-size="12" fill="#92400e" font-weight="600">④ Scaled = Score / √d<tspan font-size="8" baseline-shift="sub">k</tspan></text>
+
+          <line x1="190" y1="248" x2="190" y2="276" stroke="#ccc" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <rect x="110" y="276" width="160" height="38" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="120" y="300" font-size="12" fill="#92400e" font-weight="600">⑤ Weights = softmax(...)</text>
+
+          <line x1="270" y1="295" x2="330" y2="295" stroke="#ccc" stroke-width="1.5"/>
+          <line x1="365" y1="112" x2="365" y2="295" stroke="#ccc" stroke-width="1" stroke-dasharray="4"/>
+          <line x1="330" y1="295" x2="365" y2="295" stroke="#ccc" stroke-width="1.5"/>
+
+          <line x1="190" y1="314" x2="190" y2="342" stroke="#ccc" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <rect x="110" y="342" width="160" height="38" rx="8" fill="#fce4ec" stroke="#f9a8c9" stroke-width="1.5"/>
+          <text x="122" y="366" font-size="12" fill="#c2185b" font-weight="600">⑥ Z = Weights × V</text>
+
+          <line x1="190" y1="380" x2="190" y2="408" stroke="#ccc" stroke-width="1.5" marker-end="url(#arr)"/>
+          <text x="140" y="418" font-size="13" fill="#c2185b" font-weight="700">输出 Z（融合了上下文）</text>
+
+          <!-- Annotations on the right -->
+          <text x="460" y="36" font-size="11" fill="#888">每个词转为 d 维向量</text>
+          <text x="460" y="98" font-size="11" fill="#888">三个可学习的投影矩阵</text>
+          <text x="460" y="168" font-size="11" fill="#888">衡量词与词之间的关联度</text>
+          <text x="460" y="234" font-size="11" fill="#888">防止数值过大导致梯度消失</text>
+          <text x="460" y="300" font-size="11" fill="#888">归一化为概率分布（和为 1）</text>
+          <text x="460" y="366" font-size="11" fill="#888">用注意力权重混合所有词的信息</text>
+        </svg>
+      </div>
+
+      <div class="callout">
+        <strong>"自"注意力之所以叫"自"：</strong>Q、K、V 都来源于同一组输入（X），序列内部的词互相关注。每个词都会生成一个融合了整个序列上下文信息的新表示，这就是 Transformer 强大的关键。
+      </div>
+
+      <h3>与 nano-vllm 代码的对应</h3>
+      <table class="calc-table" style="text-align:left;">
+        <tr><th>步骤</th><th>代码位置</th></tr>
+        <tr><td>Q/K/V 投影</td><td><code>qwen3.py:76</code> — <code>qkv = self.qkv_proj(hidden_states)</code></td></tr>
+        <tr><td>RoPE 位置编码</td><td><code>qwen3.py:84</code> — <code>q, k = self.rotary_emb(positions, q, k)</code></td></tr>
+        <tr><td>写入 KV Cache</td><td><code>attention.py:63</code> — <code>store_kvcache(k, v, ...)</code></td></tr>
+        <tr><td>注意力计算</td><td><code>attention.py:67-74</code> — <code>flash_attn_varlen_func / flash_attn_with_kvcache</code></td></tr>
+        <tr><td>输出投影</td><td><code>qwen3.py:86</code> — <code>output = self.o_proj(...)</code></td></tr>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function goStep(n) {
+  document.getElementById('step' + n).scrollIntoView({ behavior: 'smooth' });
+  document.querySelectorAll('.step-btn').forEach((b, i) => {
+    b.classList.remove('active');
+    if (i < n - 1) b.classList.add('done');
+    else b.classList.remove('done');
+    if (i === n - 1) b.classList.add('active');
+  });
+}
+
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const n = parseInt(entry.target.id.replace('step', ''));
+      document.querySelectorAll('.step-btn').forEach((b, i) => {
+        b.classList.remove('active');
+        if (i < n - 1) b.classList.add('done');
+        else b.classList.remove('done');
+        if (i === n - 1) b.classList.add('active');
+      });
+    }
+  });
+}, { threshold: 0.3 });
+document.querySelectorAll('.section').forEach(s => obs.observe(s));
+</script>
+</body>
+</html>
